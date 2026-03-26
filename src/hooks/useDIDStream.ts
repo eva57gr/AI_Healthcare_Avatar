@@ -80,6 +80,7 @@ export function useDIDStream(): UseDIDStreamReturn {
   const agentManagerRef = useRef<AgentManager | null>(null);
   const srcObjectRef = useRef<MediaStream | null>(null);
   const streamReadyRef = useRef(false);
+  const playSeqRef = useRef(0);
 
   const [isConnected, setIsConnected] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -151,9 +152,26 @@ export function useDIDStream(): UseDIDStreamReturn {
           });
           srcObjectRef.current = srcObject;
           if (videoRef.current && srcObject) {
-            videoRef.current.srcObject = srcObject;
-            videoRef.current.play().catch((err) => {
-              console.error("Video play error:", err);
+            const seq = ++playSeqRef.current;
+            const el = videoRef.current;
+
+            try {
+              // Swapping srcObject can race with an in-flight play() call.
+              el.pause();
+            } catch { /* best-effort */ }
+
+            if (el.srcObject !== srcObject) {
+              el.srcObject = srcObject;
+            }
+
+            requestAnimationFrame(() => {
+              if (seq !== playSeqRef.current) return;
+              el.play().catch((err) => {
+                // AbortError happens when a new load interrupts play(). It's benign here.
+                const name = (err as { name?: string } | undefined)?.name;
+                if (name === "AbortError") return;
+                console.error("Video play error:", err);
+              });
             });
           }
         },
@@ -176,9 +194,25 @@ export function useDIDStream(): UseDIDStreamReturn {
           console.log("D-ID video state:", state);
           if (state === "START") {
             if (videoRef.current && srcObjectRef.current) {
-              videoRef.current.srcObject = srcObjectRef.current;
-              videoRef.current.play().catch((err) => {
-                console.error("Video play error on state change:", err);
+              const seq = ++playSeqRef.current;
+              const el = videoRef.current;
+              const src = srcObjectRef.current;
+
+              try {
+                el.pause();
+              } catch { /* best-effort */ }
+
+              if (el.srcObject !== src) {
+                el.srcObject = src;
+              }
+
+              requestAnimationFrame(() => {
+                if (seq !== playSeqRef.current) return;
+                el.play().catch((err) => {
+                  const name = (err as { name?: string } | undefined)?.name;
+                  if (name === "AbortError") return;
+                  console.error("Video play error on state change:", err);
+                });
               });
             }
             setIsStreaming(true);

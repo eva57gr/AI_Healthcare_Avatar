@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useState } from "react";
 import { useSessionStore } from "@/lib/store";
 
 interface AvatarPanelProps {
@@ -17,6 +18,19 @@ export default function AvatarPanel({
 }: AvatarPanelProps) {
   const { isAiSpeaking, currentQuestionIndex, totalQuestions, phase } =
     useSessionStore();
+  const [soundEnabled, setSoundEnabled] = useState(false);
+
+  const enableSound = useCallback(async () => {
+    const el = videoRef.current;
+    if (!el) return;
+    setSoundEnabled(true);
+    el.muted = false;
+    try {
+      await el.play();
+    } catch {
+      // If autoplay policies still block, keep UI responsive and allow retry.
+    }
+  }, [videoRef]);
 
   return (
     <div className="relative flex flex-col h-full rounded-2xl overflow-hidden"
@@ -63,9 +77,9 @@ export default function AvatarPanel({
           ref={videoRef}
           autoPlay
           playsInline
-          muted
+          muted={!soundEnabled}
           className="w-full h-full object-cover"
-          style={{ display: isConnected ? "block" : "none" }}
+          style={{ display: isConnected && isStreaming ? "block" : "none" }}
           onLoadedMetadata={(e) => {
             console.log("Video metadata loaded", { 
               width: e.currentTarget.videoWidth, 
@@ -73,13 +87,27 @@ export default function AvatarPanel({
               srcObject: e.currentTarget.srcObject,
               readyState: e.currentTarget.readyState
             });
-            e.currentTarget.muted = false;
           }}
           onPlay={() => console.log("Video started playing")}
           onCanPlay={() => console.log("Video can play")}
           onPlaying={() => console.log("Video is playing")}
           onError={(e) => console.error("Video element error:", e)}
         />
+        {isConnected && isStreaming && !soundEnabled && (
+          <button
+            type="button"
+            onClick={enableSound}
+            className="absolute bottom-4 right-4 px-4 py-2 rounded-full text-sm text-white transition-all"
+            style={{
+              background: "rgba(0,0,0,0.55)",
+              border: "1px solid rgba(255,255,255,0.18)",
+              backdropFilter: "blur(8px)",
+            }}
+            title="Enable avatar sound"
+          >
+            Enable sound
+          </button>
+        )}
         {!isConnected && (
           <div className="flex flex-col items-center gap-4">
             <div className="relative">
